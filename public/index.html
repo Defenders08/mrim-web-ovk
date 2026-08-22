@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Mail.Ru Агент (MRIM Web Client)</title>
+    
+    <!-- PWA & Web Manifest -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0055a5">
+    <link rel="icon" type="image/svg+xml" href="res/icon.svg">
+    <link rel="alternate icon" type="image/png" href="res/icon-192.png">
+
+    <!-- Apple iOS Safari PWA Capabilities -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="MRIM Agent">
+    <link rel="apple-touch-icon" href="res/apple-touch-icon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="res/apple-touch-icon.png">
+
+    <link rel="stylesheet" href="style.css">
+    <link id="theme-stylesheet" rel="stylesheet" href="styles/default.css">
+</head>
+<body>
+
+<div class="agent-window">
+    <!-- Main Workspace: Contacts View or Chat View -->
+    <div class="workspace mobile-view-contacts" id="workspace">
+        <!-- Left Column: Contact List -->
+        <div class="contacts-panel panel" id="contacts-panel">
+            <!-- Mail.Ru Pixel-Perfect Header -->
+            <div class="mailru-contacts-header">
+                <div class="mailru-tab-row">
+                    <div class="mailru-tabs-group">
+                        <button type="button" class="mailru-tab-dialogs active" id="tab-btn-dialogs-list">Диалоги</button>
+                        <button type="button" class="mailru-tab-view-dialog hidden" id="tab-btn-dialog-view" title="Просмотр открытого диалога">Просмотр диалогов</button>
+                    </div>
+                    <button type="button" class="mailru-tab-settings-link" id="btn-settings">Настройки</button>
+                </div>
+                <form id="direct-contact-form" class="mailru-compose-bar">
+                    <input type="text" id="direct-to" class="mailru-compose-input" placeholder="Написать" autocomplete="off" />
+                    <button type="submit" class="mailru-compose-btn" id="btn-select-contact">Написать сообщение</button>
+                    <button type="button" class="btn btn-auth hidden" id="btn-add-contact" style="display:none;"></button>
+                </form>
+            </div>
+
+            <!-- Contacts List (Scrollable) -->
+            <div class="contacts-list" id="contacts-list">
+                <div class="empty-list">Нет контактов (войдите в сеть)</div>
+            </div>
+        </div>
+
+        <!-- Separate Search & Add Contact Page (Full-screen) -->
+        <div class="search-panel panel" id="search-panel">
+            <div class="panel-header chat-header-row">
+                <div class="chat-title-group">
+                    <button type="button" class="btn btn-small btn-back-contacts" id="btn-back-from-search" title="Назад к контактам">← Контакты</button>
+                    <b class="chat-title-prefix">🔍</b> <span id="search-title">Найти или написать пользователю</span>
+                </div>
+            </div>
+            <div class="search-panel-content">
+                <form class="direct-msg-box-search" id="direct-contact-form">
+                    <label for="direct-to" style="display:block; margin-bottom:8px; font-weight:bold; font-size:13px; color:#2b3a4a;">
+                        Найти или написать пользователю:
+                    </label>
+                    <div class="direct-input-row" style="display:flex; gap:6px;">
+                        <input type="text" id="direct-to" placeholder="admin@mrim.su или user@mail.ru" autocomplete="off" style="flex:1; padding:6px 8px; font-size:13px;">
+                        <button type="submit" class="btn btn-chat" id="btn-select-contact" title="Открыть чат с пользователем" style="padding:6px 12px; font-weight:bold;">💬 Написать</button>
+                        <button type="button" class="btn btn-auth" id="btn-add-contact" title="Добавить контакт в список и запросить авторизацию" style="padding:6px 12px; font-weight:bold;">👤+ Добавить</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Right Column: Chat Box -->
+        <div class="chat-panel panel">
+            <!-- Mail.Ru Pixel-Perfect Header for Chat View -->
+            <div class="mailru-contacts-header mailru-chat-top-header">
+                <div class="mailru-tab-row">
+                    <div class="mailru-tabs-group">
+                        <button type="button" class="mailru-tab-dialogs" id="tab-btn-chat-dialogs-list">Диалоги</button>
+                        <button type="button" class="mailru-tab-view-dialog active" id="tab-btn-chat-dialog-view" title="Просмотр диалогов">Просмотр диалогов</button>
+                    </div>
+                    <button type="button" class="mailru-tab-settings-link" id="btn-settings-chat">Настройки</button>
+                </div>
+            </div>
+
+            <div class="panel-header chat-header-row">
+                <div class="chat-title-group">
+                    <button type="button" class="btn btn-small btn-back-contacts" id="btn-back-contacts" title="Назад к диалогам">← Диалоги</button>
+                    <div class="contact-avatar-badge">
+                        <img id="active-chat-avatar" class="chat-avatar active-chat-avatar hidden" alt="" />
+                        <span id="active-chat-status-dot" class="contact-status-dot hidden"></span>
+                    </div>
+                    <b class="chat-title-prefix">Чат:</b> <span id="current-chat-title">Выберите контакт из списка</span>
+                    <span id="typing-indicator" class="typing-status hidden">✍️ печатает...</span>
+                </div>
+                <div id="chat-header-actions" class="hidden">
+                    <button type="button" class="btn btn-small btn-auth" id="btn-authorize-active" title="Отправить пакет авторизации (MRIM_CS_AUTHORIZE) этому контакту">
+                        Авторизовать
+                    </button>
+                </div>
+            </div>
+            <div class="chat-history" id="chat-history">
+                <div class="chat-welcome">
+                    <p>Добро пожаловать в веб-клиент Mail.Ru Агент (MRIM)!</p>
+                    <p>• Поддержка бинарного протокола MRIM (1.20) с сервером <b>mrim.su</b></p>
+                    <p>• Постоянное соединение, Ping/Pong, Reconnect</p>
+                    <p>• Выберите контакт слева или введите email снизу, чтобы начать диалог.</p>
+                </div>
+            </div>
+            <form id="send-form" class="send-box mailru-chat-send-box">
+                <!-- Smile Picker Popup (Dark translucent compact design matching reference) -->
+                <div id="smile-picker-popup" class="smile-picker-popup hidden">
+                    <div class="smile-picker-content">
+                        <div class="smile-picker-grid" id="smile-picker-grid"></div>
+                        <div class="emoji-picker-grid hidden" id="emoji-picker-grid"></div>
+                        <div class="kaomoji-picker-grid hidden" id="kaomoji-picker-grid"></div>
+                    </div>
+                    <div class="smile-picker-footer">
+                        <div class="smile-picker-tabs">
+                            <button type="button" class="smile-picker-tab active" id="tab-btn-smiles" data-tab="smiles" title="Классические смайлы MRIM">Смайлы</button>
+                            <button type="button" class="smile-picker-tab" id="tab-btn-emojis" data-tab="emojis" title="Эмодзи, значки и предметы">Эмодзи</button>
+                            <button type="button" class="smile-picker-tab" id="tab-btn-kaomoji" data-tab="kaomoji" title="Текстовые каомодзи">Каомодзи</button>
+                        </div>
+                        <button type="button" class="smile-picker-close-btn" id="btn-close-smiles" title="Закрыть">&times;</button>
+                    </div>
+                    <div class="smile-picker-arrow"></div>
+                </div>
+
+                <!-- Main Input Row with Left Avatar (Me), Center Column (Input + Bottom Bar), and Right Avatar (Peer) -->
+                <div class="mailru-send-main-row">
+                    <!-- Left: My Avatar + Online status text -->
+                    <div class="mailru-chat-avatar-side mailru-avatar-left" title="Мой профиль">
+                        <img id="chat-my-avatar" class="mailru-side-avatar-img" src="res/icon-192.png" alt="Я" />
+                        <span class="mailru-peer-status-text" id="chat-my-status-label">online</span>
+                    </div>
+
+                    <!-- Center Column: Message Input + Toolbar -->
+                    <div class="mailru-send-center-col">
+                        <div class="mailru-input-wrapper">
+                            <div id="message-input" class="message-input mailru-message-input" contenteditable="false" placeholder="Введите Ваше сообщение.."></div>
+                            <div class="mailru-input-embed-icons">
+                                <button type="button" class="mailru-embed-icon-btn" id="btn-smiles" title="Вставить смайлик" disabled>
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9aa6b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+                                        <line x1="9" y1="9" x2="9.01" y2="9"></line>
+                                        <line x1="15" y1="9" x2="15.01" y2="9"></line>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Bottom Toolbar: "Отправить" button, "Прикрепить" link, "Будильник", "Звук: Вкл" -->
+                        <div class="mailru-send-bottom-bar">
+                            <button type="submit" class="mailru-btn-send" id="btn-send" disabled>Отправить</button>
+
+                            <div class="mailru-bottom-extra-links">
+                                <button type="button" class="mailru-link-attach" id="btn-attach-link" title="Прикрепить файл или фото">Прикрепить</button>
+                                <button type="button" class="mailru-btn-wakeup" id="btn-wakeup-active" title="Отправить Будильник (WakeUp)" disabled>Будильник</button>
+                                <button type="button" class="mailru-sound-btn" id="btn-sound-toggle" title="Включить / выключить звук сообщений">Звук: Вкл</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Peer Avatar + Online status text -->
+                    <div class="mailru-chat-avatar-side mailru-avatar-right" title="Собеседник">
+                        <img id="chat-peer-avatar" class="mailru-side-avatar-img" src="res/icon-192.png" alt="Собеседник" />
+                        <span class="mailru-peer-status-text" id="chat-peer-status-label">online</span>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bottom Section: Logs (Hidden) -->
+    <div class="panel logs-panel collapsed" id="logs-panel" style="display: none !important;">
+        <div class="panel-header" id="logs-header">
+            <div class="logs-header-title">
+                <b>Лог системных сообщений и ошибок</b>
+            </div>
+            <div class="logs-header-actions">
+                <button type="button" class="btn btn-small" id="btn-clear-logs">Очистить лог</button>
+                <button type="button" class="btn btn-toggle" id="btn-toggle-logs" title="Развернуть/Свернуть лог" aria-expanded="false">
+                    <span class="toggle-chevron" id="logs-toggle-chevron">▼</span>
+                </button>
+            </div>
+        </div>
+        <div class="logs-expandable-content" id="logs-expandable-content">
+            <div class="logs-console" id="logs-console"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Settings Modal Window (VK Style) -->
+<div id="settings-modal" class="modal-overlay hidden">
+    <div class="modal-window vk-modal-window">
+        <div class="modal-header vk-modal-header">
+            <span class="modal-title vk-modal-title">Настройки</span>
+            <button type="button" class="modal-close-link" id="btn-close-settings-x" title="Закрыть">Закрыть</button>
+        </div>
+
+        <!-- VK Style Sub-Navigation Tabs -->
+        <div class="vk-modal-tabs">
+            <button type="button" class="vk-modal-tab-btn active" data-tab="account" id="settings-tab-account">
+                Учётная запись
+            </button>
+            <button type="button" class="vk-modal-tab-btn" data-tab="openvk" id="settings-tab-openvk">
+                OpenVK
+            </button>
+            <button type="button" class="vk-modal-tab-btn" data-tab="theme" id="settings-tab-theme">
+                Оформление
+            </button>
+            <button type="button" class="vk-modal-tab-btn" data-tab="pwa" id="settings-tab-pwa">
+                О приложении (PWA)
+            </button>
+        </div>
+
+        <div class="modal-body vk-modal-body">
+            <!-- TAB 1: Account & Login -->
+            <div class="vk-tab-pane active" id="settings-pane-account">
+                <!-- User Account Profile Banner -->
+                <div class="vk-profile-banner" id="vk-profile-banner">
+                    <div class="vk-avatar-container">
+                        <div class="user-avatar-img-wrap vk-avatar-wrap">
+                            <img id="user-avatar-img" class="user-avatar-img hidden" alt="Avatar" />
+                            <svg class="user-avatar-svg" id="user-avatar-default" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M12 12C14.2091 12 16 10.2091 16 8C16 5.79086 14.2091 4 12 4C9.79086 4 8 5.79086 8 8C8 10.2091 9.79086 12 12 12Z" fill="#4B6375"/>
+                                <path d="M12 14C7.58172 14 4 17.5817 4 22H20C20 17.5817 16.4183 14 12 14Z" fill="#4B6375"/>
+                            </svg>
+                        </div>
+                        <span class="user-status-indicator status-offline" id="user-status-indicator" title="Статус"></span>
+                    </div>
+
+                    <div class="vk-profile-info">
+                        <div class="vk-profile-name" id="user-email-preview">Не авторизован</div>
+                        <div class="vk-profile-status-line">
+                            <span class="vk-status-dot" id="ws-status-text" title="WebSocket статус"></span>
+                            <span class="vk-profile-status-desc" id="auth-status-bar">Сервер MRIM (mrim.su)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <form id="login-form" class="vk-form-layout">
+                    <!-- Form Rows (2-Column Grid) -->
+                    <div class="vk-form-row">
+                        <label class="vk-form-label" for="login-email">Логин (E-mail):</label>
+                        <div class="vk-form-control">
+                            <input type="text" id="login-email" class="vk-input" placeholder="user@mrim.su или user@mail.ru" autocomplete="username" required>
+                        </div>
+                    </div>
+
+                    <div class="vk-form-row">
+                        <label class="vk-form-label" for="login-pass">Пароль:</label>
+                        <div class="vk-form-control">
+                            <input type="password" id="login-pass" class="vk-input" placeholder="••••••••" autocomplete="current-password" required>
+                        </div>
+                    </div>
+
+                    <div class="vk-form-row">
+                        <label class="vk-form-label" for="login-status">Статус при входе:</label>
+                        <div class="vk-form-control">
+                            <select id="login-status" class="vk-select">
+                                <option value="1">В сети (Online)</option>
+                                <option value="2">Отошел (Away)</option>
+                                <option value="2147483648">Невидимый (Invisible)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="vk-form-row">
+                        <div class="vk-form-label"></div>
+                        <div class="vk-form-control">
+                            <label class="vk-checkbox-label" for="settings-remember-me">
+                                <input type="checkbox" id="settings-remember-me" checked>
+                                <span>Запомнить данные для авто-входа</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="vk-form-row vk-actions-row">
+                        <div class="vk-form-label"></div>
+                        <div class="vk-form-control vk-btn-group">
+                            <button type="submit" class="vk-btn-primary" id="btn-login">Войти</button>
+                            <button type="button" class="vk-btn-secondary btn-logout hidden" id="btn-logout">Выйти</button>
+                            <button type="button" class="vk-btn-secondary btn-reconnect hidden" id="btn-reconnect" title="Переподключиться к серверу">Reconnect</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- TAB 2: OpenVK Integration -->
+            <div class="vk-tab-pane hidden" id="settings-pane-openvk">
+                <div class="openvk-bridge-block">
+                    <!-- State 1: Unlinked -->
+                    <div id="openvk-unlinked-box">
+                        <div class="openvk-unlinked-card">
+                            <div class="openvk-unlinked-info">
+                                <div class="openvk-unlinked-title">Привязка учётной записи OpenVK</div>
+                                <div class="openvk-unlinked-desc">
+                                    Подключите профиль OpenVK для автоматической синхронизации аватарки, имени и отображения статуса в диалогах MRIM.
+                                </div>
+                            </div>
+                            <div class="openvk-unlinked-actions">
+                                <button type="button" class="vk-btn-primary" id="btn-openvk-link">Войти через OpenVK</button>
+                            </div>
+                        </div>
+
+                        <div class="openvk-advanced-section">
+                            <a href="#" id="openvk-toggle-config" class="openvk-advanced-toggle">Параметры инстанса OpenVK</a>
+                            <div id="openvk-config-box" class="openvk-config-card hidden">
+                                <div class="vk-form-row">
+                                    <label class="vk-form-label" for="openvk-cfg-url">URL инстанса:</label>
+                                    <div class="vk-form-control">
+                                        <input type="text" id="openvk-cfg-url" class="vk-input" value="https://openvk.su" placeholder="https://openvk.su">
+                                    </div>
+                                </div>
+                                <div class="vk-form-row" style="margin-top: 8px;">
+                                    <label class="vk-form-label" for="openvk-cfg-appid">App ID:</label>
+                                    <div class="vk-form-control">
+                                        <input type="number" id="openvk-cfg-appid" class="vk-input" value="1" placeholder="1">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- State 2: Linked -->
+                    <div id="openvk-linked-box" class="hidden">
+                        <div class="openvk-profile-card">
+                            <div class="openvk-avatar-wrap">
+                                <img id="openvk-display-avatar" class="openvk-user-avatar" src="" alt="Аватар OpenVK">
+                                <div id="openvk-avatar-fallback" class="openvk-avatar-placeholder hidden">👤</div>
+                            </div>
+                            <div class="openvk-user-meta">
+                                <div class="openvk-user-fullname" id="openvk-display-fullname">Пользователь</div>
+                                <div class="openvk-user-name" id="openvk-display-username">@username</div>
+                                <div class="openvk-user-status-row">
+                                    <span class="openvk-status-dot"></span>
+                                    <span class="openvk-status-text">OpenVK привязан</span>
+                                    <span class="openvk-sep-dot">•</span>
+                                    <span class="openvk-user-id" id="openvk-display-userid">ID: 0</span>
+                                </div>
+                            </div>
+                            <div class="openvk-card-actions">
+                                <button type="button" class="vk-btn-secondary" id="btn-openvk-unlink">Отвязать</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: Theme & Appearance -->
+            <div class="vk-tab-pane hidden" id="settings-pane-theme">
+                <div class="vk-form-layout">
+                    <div class="vk-form-row">
+                        <label class="vk-form-label" for="settings-theme-select">Тема интерфейса:</label>
+                        <div class="vk-form-control">
+                            <select id="settings-theme-select" class="vk-select">
+                                <option value="default" selected>Mail.Ru Агент (Классическая)</option>
+                                <option value="custom">Пользовательская (Свой CSS файл)</option>
+                            </select>
+                            <div class="vk-form-hint">Выбранный стиль мгновенно применяется к чату и списку контактов.</div>
+                        </div>
+                    </div>
+
+                    <div id="custom-theme-upload-box" class="vk-form-row hidden">
+                        <label class="vk-form-label" for="settings-custom-theme-file">CSS файл:</label>
+                        <div class="vk-form-control">
+                            <input type="file" id="settings-custom-theme-file" class="vk-input-file" accept=".css">
+                            <div id="custom-theme-status" class="vk-form-hint" style="color: #2e7d32;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: PWA / App Info -->
+            <div class="vk-tab-pane hidden" id="settings-pane-pwa">
+                <!-- Native Chrome/Android Install Button (if available) -->
+                <div id="pwa-native-install-box" class="vk-pwa-banner hidden">
+                    <div class="vk-pwa-banner-text">Ваш браузер поддерживает прямую установку:</div>
+                    <button type="button" class="vk-btn-primary" id="btn-pwa-trigger-install">
+                        Установить клиент Mail.Ru Агент
+                    </button>
+                </div>
+
+                <div class="vk-pwa-card">
+                    <div class="vk-pwa-card-header">iPhone / iPad (Safari)</div>
+                    <div class="vk-pwa-card-body">
+                        Нажмите кнопку <b>«Поделиться»</b> (значок со стрелкой) в панели Safari и выберите <b>«На экран "Домой"»</b>.
+                    </div>
+                </div>
+
+                <div class="vk-pwa-card" style="margin-top: 8px;">
+                    <div class="vk-pwa-card-header">Android (Chrome / Яндекс)</div>
+                    <div class="vk-pwa-card-body">
+                        Нажмите меню браузера <b>«⋮»</b> и выберите <b>«Добавить на главный экран»</b> или <b>«Установить приложение»</b>.
+                    </div>
+                </div>
+
+                <div class="vk-pwa-status-box" id="pwa-status-box">
+                    <span id="pwa-status-text">Проверка поддержки PWA...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-footer vk-modal-footer">
+            <button type="button" class="vk-btn-secondary" id="btn-close-settings">Закрыть</button>
+            <button type="button" class="vk-btn-primary" id="btn-save-settings">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<!-- OpenVK Login / Authorization Modal (based on OVK2TG) -->
+<div id="openvk-login-modal" class="modal-overlay hidden">
+    <div class="modal-window vk-modal-window openvk-modal-window">
+        <div class="modal-header vk-modal-header">
+            <span class="modal-title vk-modal-title">Авторизация в OpenVK</span>
+            <button type="button" class="modal-close-link" id="btn-close-openvk-modal-x" title="Закрыть">Закрыть</button>
+        </div>
+        <div class="modal-body vk-modal-body">
+            <div id="openvk-modal-error" class="openvk-modal-error hidden"></div>
+
+            <div class="openvk-auth-tabs">
+                <button type="button" id="openvk-auth-tab-pass" class="openvk-auth-tab-btn active">Логин и пароль</button>
+                <button type="button" id="openvk-auth-tab-token" class="openvk-auth-tab-btn">Access Token</button>
+            </div>
+
+            <div class="vk-form-layout">
+                <!-- Tab 1: Username & Password -->
+                <div id="openvk-auth-fields-pass">
+                    <div class="vk-form-row">
+                        <label class="vk-form-label" for="openvk-login-username">E-mail или логин:</label>
+                        <div class="vk-form-control">
+                            <input type="text" id="openvk-login-username" class="vk-input" placeholder="user@example.com или username" autocomplete="username">
+                        </div>
+                    </div>
+                    <div class="vk-form-row" style="margin-top: 10px;">
+                        <label class="vk-form-label" for="openvk-login-password">Пароль:</label>
+                        <div class="vk-form-control">
+                            <input type="password" id="openvk-login-password" class="vk-input" placeholder="••••••••" autocomplete="current-password">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Direct Token -->
+                <div id="openvk-auth-fields-token" class="hidden">
+                    <div class="vk-form-row">
+                        <label class="vk-form-label" for="openvk-login-token">Access Token:</label>
+                        <div class="vk-form-control">
+                            <input type="text" id="openvk-login-token" class="vk-input" placeholder="Вставьте токен OpenVK">
+                            <div class="vk-form-hint">Прямой маркер доступа к API OpenVK.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Common Server Instance URL -->
+                <div class="vk-form-row" style="margin-top: 10px;">
+                    <label class="vk-form-label" for="openvk-login-url">Сервер OpenVK:</label>
+                    <div class="vk-form-control">
+                        <input type="text" id="openvk-login-url" class="vk-input" value="https://openvk.su" placeholder="https://openvk.su">
+                        <div class="vk-form-hint">Используется защищённый протокол аутентификации OpenVK OAuth /token.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer vk-modal-footer">
+            <button type="button" class="vk-btn-secondary" id="btn-close-openvk-modal">Отмена</button>
+            <button type="button" class="vk-btn-primary" id="btn-submit-openvk-login">Войти в OpenVK</button>
+        </div>
+    </div>
+</div>
+
+<script src="smiles.js"></script>
+<script src="notification.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

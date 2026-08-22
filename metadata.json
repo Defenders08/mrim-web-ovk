@@ -1,0 +1,6 @@
+{
+  "name": "MRIM Web Client",
+  "description": "Mail.Ru Агент (MRIM Web Client) WebSocket Gateway and frontend connecting to mrim.su",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
