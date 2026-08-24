@@ -30,16 +30,10 @@
         <div class="contacts-panel panel" id="contacts-panel">
             <!-- Mail.Ru Pixel-Perfect Header -->
             <div class="mailru-contacts-header">
-                <div class="mailru-tab-row">
-                    <div class="mailru-tabs-group">
-                        <button type="button" class="mailru-tab-dialogs active" id="tab-btn-dialogs-list">Диалоги</button>
-                        <button type="button" class="mailru-tab-view-dialog hidden" id="tab-btn-dialog-view" title="Просмотр открытого диалога">Просмотр диалогов</button>
-                    </div>
-                    <button type="button" class="mailru-tab-settings-link" id="btn-settings">Настройки</button>
-                </div>
                 <form id="direct-contact-form" class="mailru-compose-bar">
                     <input type="text" id="direct-to" class="mailru-compose-input" placeholder="Написать" autocomplete="off" />
                     <button type="submit" class="mailru-compose-btn" id="btn-select-contact">Написать сообщение</button>
+                    <button type="button" class="mailru-compose-btn mailru-compose-btn-settings" id="btn-settings" title="Настройки">Настройки</button>
                     <button type="button" class="btn btn-auth hidden" id="btn-add-contact" style="display:none;"></button>
                 </form>
             </div>
@@ -59,14 +53,14 @@
                 </div>
             </div>
             <div class="search-panel-content">
-                <form class="direct-msg-box-search" id="direct-contact-form">
-                    <label for="direct-to" style="display:block; margin-bottom:8px; font-weight:bold; font-size:13px; color:#2b3a4a;">
+                <form class="direct-msg-box-search" id="search-panel-form">
+                    <label for="search-panel-input" style="display:block; margin-bottom:8px; font-weight:bold; font-size:13px; color:#2b3a4a;">
                         Найти или написать пользователю:
                     </label>
                     <div class="direct-input-row" style="display:flex; gap:6px;">
-                        <input type="text" id="direct-to" placeholder="admin@mrim.su или user@mail.ru" autocomplete="off" style="flex:1; padding:6px 8px; font-size:13px;">
-                        <button type="submit" class="btn btn-chat" id="btn-select-contact" title="Открыть чат с пользователем" style="padding:6px 12px; font-weight:bold;">💬 Написать</button>
-                        <button type="button" class="btn btn-auth" id="btn-add-contact" title="Добавить контакт в список и запросить авторизацию" style="padding:6px 12px; font-weight:bold;">👤+ Добавить</button>
+                        <input type="text" id="search-panel-input" placeholder="admin@mrim.su или user@mail.ru" autocomplete="off" style="flex:1; padding:6px 8px; font-size:13px;">
+                        <button type="submit" class="btn btn-chat" id="btn-search-compose" title="Открыть чат с пользователем" style="padding:6px 12px; font-weight:bold;">💬 Написать</button>
+                        <button type="button" class="btn btn-auth" id="btn-search-add" title="Добавить контакт в список и запросить авторизацию" style="padding:6px 12px; font-weight:bold;">👤+ Добавить</button>
                     </div>
                 </form>
             </div>
@@ -74,14 +68,14 @@
 
         <!-- Right Column: Chat Box -->
         <div class="chat-panel panel">
-            <!-- Mail.Ru Pixel-Perfect Header for Chat View -->
-            <div class="mailru-contacts-header mailru-chat-top-header">
-                <div class="mailru-tab-row">
-                    <div class="mailru-tabs-group">
-                        <button type="button" class="mailru-tab-dialogs" id="tab-btn-chat-dialogs-list">Диалоги</button>
-                        <button type="button" class="mailru-tab-view-dialog active" id="tab-btn-chat-dialog-view" title="Просмотр диалогов">Просмотр диалогов</button>
+            <!-- Mail.Ru Pixel-Perfect Header in Chat View -->
+            <div class="mailru-contacts-header mailru-chat-header-compose">
+                <div class="mailru-compose-bar mailru-chat-top-bar">
+                    <button type="button" class="mailru-compose-btn mailru-compose-btn-dialogs" id="btn-chat-dialogs" title="Вернуться к диалогам">Вернуться к диалогам</button>
+                    <div class="mailru-chat-top-peer" id="mailru-chat-top-peer">
+                        <span id="chat-top-peer-name" class="chat-top-peer-name"></span>
                     </div>
-                    <button type="button" class="mailru-tab-settings-link" id="btn-settings-chat">Настройки</button>
+                    <button type="button" class="mailru-compose-btn mailru-compose-btn-settings" id="btn-settings-chat" title="Настройки">Настройки</button>
                 </div>
             </div>
 
@@ -152,15 +146,14 @@
                             </div>
                         </div>
 
-                        <!-- Bottom Toolbar: "Отправить" button, "Прикрепить" link, "Будильник", "Звук: Вкл" -->
+                        <!-- Bottom Toolbar: Extra links ("Будильник", "Звук") on left, "Отправить" button on right -->
                         <div class="mailru-send-bottom-bar">
-                            <button type="submit" class="mailru-btn-send" id="btn-send" disabled>Отправить</button>
-
                             <div class="mailru-bottom-extra-links">
-                                <button type="button" class="mailru-link-attach" id="btn-attach-link" title="Прикрепить файл или фото">Прикрепить</button>
                                 <button type="button" class="mailru-btn-wakeup" id="btn-wakeup-active" title="Отправить Будильник (WakeUp)" disabled>Будильник</button>
                                 <button type="button" class="mailru-sound-btn" id="btn-sound-toggle" title="Включить / выключить звук сообщений">Звук: Вкл</button>
                             </div>
+
+                            <button type="submit" class="mailru-btn-send vk-btn-primary" id="btn-send" disabled>Отправить</button>
                         </div>
                     </div>
 
@@ -212,8 +205,8 @@
             <button type="button" class="vk-modal-tab-btn" data-tab="theme" id="settings-tab-theme">
                 Оформление
             </button>
-            <button type="button" class="vk-modal-tab-btn" data-tab="pwa" id="settings-tab-pwa">
-                О приложении (PWA)
+            <button type="button" class="vk-modal-tab-btn" data-tab="about" id="settings-tab-about">
+                О проекте
             </button>
         </div>
 
@@ -230,11 +223,11 @@
                                 <path d="M12 14C7.58172 14 4 17.5817 4 22H20C20 17.5817 16.4183 14 12 14Z" fill="#4B6375"/>
                             </svg>
                         </div>
-                        <span class="user-status-indicator status-offline" id="user-status-indicator" title="Статус"></span>
                     </div>
 
                     <div class="vk-profile-info">
                         <div class="vk-profile-name" id="user-email-preview">Не авторизован</div>
+                        <a id="user-openvk-link" class="vk-profile-ovk-link hidden" href="#" target="_blank" rel="noopener noreferrer">Перейти к профилю</a>
                         <div class="vk-profile-status-line">
                             <span class="vk-status-dot" id="ws-status-text" title="WebSocket статус"></span>
                             <span class="vk-profile-status-desc" id="auth-status-bar">Сервер MRIM (mrim.su)</span>
@@ -375,32 +368,60 @@
                 </div>
             </div>
 
-            <!-- TAB 3: PWA / App Info -->
-            <div class="vk-tab-pane hidden" id="settings-pane-pwa">
-                <!-- Native Chrome/Android Install Button (if available) -->
-                <div id="pwa-native-install-box" class="vk-pwa-banner hidden">
-                    <div class="vk-pwa-banner-text">Ваш браузер поддерживает прямую установку:</div>
-                    <button type="button" class="vk-btn-primary" id="btn-pwa-trigger-install">
-                        Установить клиент Mail.Ru Агент
-                    </button>
-                </div>
-
-                <div class="vk-pwa-card">
-                    <div class="vk-pwa-card-header">iPhone / iPad (Safari)</div>
-                    <div class="vk-pwa-card-body">
-                        Нажмите кнопку <b>«Поделиться»</b> (значок со стрелкой) в панели Safari и выберите <b>«На экран "Домой"»</b>.
+            <!-- TAB 4: About Project -->
+            <div class="vk-tab-pane hidden" id="settings-pane-about">
+                <div class="vk-about-container">
+                    <div class="vk-about-header-card">
+                        <div class="vk-about-app-title">Mail.Ru Агент (Web + OpenVK)</div>
+                        <div class="vk-about-app-desc">
+                            Веб-клиент протокола MRIM (Mail.Ru Агент) с возможностью интеграции профилей OpenVK.
+                        </div>
                     </div>
-                </div>
 
-                <div class="vk-pwa-card" style="margin-top: 8px;">
-                    <div class="vk-pwa-card-header">Android (Chrome / Яндекс)</div>
-                    <div class="vk-pwa-card-body">
-                        Нажмите меню браузера <b>«⋮»</b> и выберите <b>«Добавить на главный экран»</b> или <b>«Установить приложение»</b>.
+                    <div class="vk-about-section">
+                        <div class="vk-about-section-title">Контакты и социальные сети</div>
+                        <div class="vk-about-links-list">
+                            <a href="https://t.me/ashwtfyourmom" target="_blank" rel="noopener noreferrer" class="vk-about-link-item">
+                                <span class="vk-about-link-icon">✈️</span>
+                                <span class="vk-about-link-label">Telegram:</span>
+                                <span class="vk-about-link-value">t.me/ashwtfyourmom</span>
+                            </a>
+                            <a href="https://openvk.org/ash" target="_blank" rel="noopener noreferrer" class="vk-about-link-item">
+                                <span class="vk-about-link-icon">🌐</span>
+                                <span class="vk-about-link-label">OpenVK:</span>
+                                <span class="vk-about-link-value">openvk.org/ash</span>
+                            </a>
+                            <a href="https://defenders08.tech" target="_blank" rel="noopener noreferrer" class="vk-about-link-item">
+                                <span class="vk-about-link-icon">🔗</span>
+                                <span class="vk-about-link-label">Сайт:</span>
+                                <span class="vk-about-link-value">defenders08.tech</span>
+                            </a>
+                            <a href="https://github.com/Defenders08/mrim-web-ovk" target="_blank" rel="noopener noreferrer" class="vk-about-link-item">
+                                <span class="vk-about-link-icon">🐙</span>
+                                <span class="vk-about-link-label">GitHub:</span>
+                                <span class="vk-about-link-value">github.com/Defenders08/mrim-web-ovk</span>
+                            </a>
+                        </div>
                     </div>
-                </div>
 
-                <div class="vk-pwa-status-box" id="pwa-status-box">
-                    <span id="pwa-status-text">Проверка поддержки PWA...</span>
+                    <div class="vk-about-section" style="margin-top: 10px;">
+                        <div class="vk-about-section-title">Оригинальный проект (Upstream)</div>
+                        <div class="vk-about-fork-info">
+                            Данный проект является форком оригинального клиента:
+                        </div>
+                        <div class="vk-about-links-list">
+                            <a href="https://agent.defenders08.tech" target="_blank" rel="noopener noreferrer" class="vk-about-link-item">
+                                <span class="vk-about-link-icon">🌍</span>
+                                <span class="vk-about-link-label">Сайт:</span>
+                                <span class="vk-about-link-value">agent.defenders08.tech</span>
+                            </a>
+                            <a href="https://github.com/Defenders08/mrim-web" target="_blank" rel="noopener noreferrer" class="vk-about-link-item">
+                                <span class="vk-about-link-icon">📦</span>
+                                <span class="vk-about-link-label">GitHub:</span>
+                                <span class="vk-about-link-value">github.com/Defenders08/mrim-web</span>
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -470,6 +491,11 @@
             <button type="button" class="vk-btn-primary" id="btn-submit-openvk-login">Войти в OpenVK</button>
         </div>
     </div>
+</div>
+
+<!-- OpenVK AJAX Loader -->
+<div id="ajloader">
+    <img src="https://openvk.org/assets/packages/static/openvk/img/loading_mini.gif" alt="Загрузка..." />
 </div>
 
 <script src="smiles.js"></script>

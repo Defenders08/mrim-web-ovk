@@ -56,6 +56,7 @@ function cleanMrimText(str) {
 }
 
 // In-Memory state (no database required)
+const SOUND_PREF_KEY = 'mrim_sound_enabled_v1';
 const state = {
     ws: null,
     wsConnected: false,
@@ -64,7 +65,7 @@ const state = {
     contacts: {},       // email -> { email, nickname, status, unread }
     activeContact: null,// currently selected contact email
     messages: {},       // email -> [ { from, text, timestamp, isMe } ]
-    soundEnabled: true, // sound notifications toggle
+    soundEnabled: localStorage.getItem(SOUND_PREF_KEY) !== 'false', // sound notifications toggle
     manualLogout: false, // track manual logout to prevent auto-login loop
 };
 
@@ -144,6 +145,12 @@ const el = {
     directContactForm: document.getElementById('direct-contact-form'),
     btnSelectContact: document.getElementById('btn-select-contact'),
     btnAddContact:    document.getElementById('btn-add-contact'),
+    btnChatDialogs:   document.getElementById('btn-chat-dialogs'),
+    btnSettingsChat:  document.getElementById('btn-settings-chat'),
+    searchPanelForm:  document.getElementById('search-panel-form'),
+    searchPanelInput: document.getElementById('search-panel-input'),
+    btnSearchCompose: document.getElementById('btn-search-compose'),
+    btnSearchAdd:     document.getElementById('btn-search-add'),
     currentChatTitle: document.getElementById('current-chat-title'),
     chatHeaderActions:document.getElementById('chat-header-actions'),
     btnAuthorizeActive:document.getElementById('btn-authorize-active'),
@@ -158,7 +165,43 @@ const el = {
     btnSmiles:    document.getElementById('btn-smiles'),
     logsConsole:  document.getElementById('logs-console'),
     btnClearLogs: document.getElementById('btn-clear-logs'),
+    ajloader:     document.getElementById('ajloader'),
 };
+
+/**
+ * OpenVK-style AJAX Loader management
+ */
+let ajLoaderTimeout = null;
+
+function showAjLoader(autoHideMs) {
+    const loader = el.ajloader || document.getElementById('ajloader');
+    if (loader) {
+        loader.style.display = 'flex';
+    }
+    if (ajLoaderTimeout) {
+        clearTimeout(ajLoaderTimeout);
+        ajLoaderTimeout = null;
+    }
+    if (typeof autoHideMs === 'number' && autoHideMs > 0) {
+        ajLoaderTimeout = setTimeout(() => {
+            hideAjLoader();
+        }, autoHideMs);
+    }
+}
+
+function hideAjLoader() {
+    if (ajLoaderTimeout) {
+        clearTimeout(ajLoaderTimeout);
+        ajLoaderTimeout = null;
+    }
+    const loader = el.ajloader || document.getElementById('ajloader');
+    if (loader) {
+        loader.style.display = 'none';
+    }
+}
+
+window.showAjLoader = showAjLoader;
+window.hideAjLoader = hideAjLoader;
 
 /**
  * Local chat history persistence using localStorage
@@ -453,6 +496,7 @@ function handleServerEvent(type, data) {
             break;
 
         case 'contact_list':
+            showAjLoader(300);
             if (Array.isArray(data.contacts)) {
                 data.contacts.forEach(c => {
                     if (c && c.email) {
@@ -686,31 +730,115 @@ function handleIncomingMessage(rawFrom, text, timestamp, isAuthReq = false, send
 }
 
 /**
- * Pre-instantiated audio objects for zero-latency sound effects
+ * Advanced Audio System with AudioContext Singleton, Decoded Buffers, and Web Audio Synthesizer
  */
-const incomingAudio = new Audio('/res/vk1.wav');
-const outgoingAudio = new Audio('/res/vk1.wav');
-const alarmAudio = new Audio('/res/alarm.wav');
-incomingAudio.preload = 'auto';
-outgoingAudio.preload = 'auto';
-alarmAudio.preload = 'auto';
+let audioCtxInstance = null;
+const audioBufferCache = {};
+
+function getSharedAudioContext() {
+    if (!audioCtxInstance) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+            audioCtxInstance = new AudioCtx();
+        }
+    }
+    if (audioCtxInstance && audioCtxInstance.state === 'suspended') {
+        audioCtxInstance.resume().catch(() => {});
+    }
+    return audioCtxInstance;
+}
+
+// Global user-gesture audio unlocker
+function unlockAudioEngine() {
+    const ctx = getSharedAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+    }
+}
+
+['click', 'keydown', 'touchstart', 'pointerdown', 'focus'].forEach(evt => {
+    window.addEventListener(evt, unlockAudioEngine, { capture: true, passive: true });
+});
+
+async function loadAudioBuffer(url) {
+    if (audioBufferCache[url]) return audioBufferCache[url];
+    try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const arrayBuf = await res.arrayBuffer();
+        const ctx = getSharedAudioContext();
+        if (!ctx) return null;
+        const decoded = await ctx.decodeAudioData(arrayBuf);
+        audioBufferCache[url] = decoded;
+        return decoded;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Preload audio files early
+try {
+    loadAudioBuffer('/res/vk1.wav');
+    loadAudioBuffer('/res/alarm.wav');
+    loadAudioBuffer('/res/wakeup.wav');
+} catch {}
+
+/**
+ * Robust zero-latency sound player
+ */
+async function playSoundFile(url, fallbackTone) {
+    if (!state.soundEnabled) return;
+    unlockAudioEngine();
+
+    // 1. Try playing pre-decoded AudioBuffer via Web Audio API (Zero latency, multiple instances, no browser lock)
+    try {
+        const ctx = getSharedAudioContext();
+        if (ctx) {
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
+            let buf = audioBufferCache[url];
+            if (!buf) {
+                buf = await loadAudioBuffer(url);
+            }
+            if (buf) {
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                const gain = ctx.createGain();
+                gain.gain.value = 0.8;
+                src.connect(gain);
+                gain.connect(ctx.destination);
+                src.start(0);
+                return;
+            }
+        }
+    } catch (e) {
+        // Fall through to HTML5 audio
+    }
+
+    // 2. Secondary fallback: HTML5 Audio element
+    try {
+        const audio = new Audio(url);
+        audio.volume = 0.8;
+        const p = audio.play();
+        if (p && p.catch) {
+            p.catch(() => {
+                if (typeof fallbackTone === 'function') fallbackTone();
+            });
+        }
+    } catch (e) {
+        if (typeof fallbackTone === 'function') fallbackTone();
+    }
+}
 
 /**
  * Play sound for incoming message
  */
 function playIncomingSound() {
     if (!state.soundEnabled) return;
-    try {
-        incomingAudio.currentTime = 0;
-        const playPromise = incomingAudio.play();
-        if (playPromise !== undefined) {
-            playPromise.catch(() => {
-                playWebAudioTone([587.33, 880], [0.12, 0.18], 'sine');
-            });
-        }
-    } catch (e) {
+    playSoundFile('/res/vk1.wav', () => {
         playWebAudioTone([587.33, 880], [0.12, 0.18], 'sine');
-    }
+    });
 }
 
 /**
@@ -718,17 +846,9 @@ function playIncomingSound() {
  */
 function playOutgoingSound() {
     if (!state.soundEnabled) return;
-    try {
-        outgoingAudio.currentTime = 0;
-        const playPromise = outgoingAudio.play();
-        if (playPromise !== undefined) {
-            playPromise.catch(() => {
-                playWebAudioTone([660, 990], [0.08, 0.12], 'triangle');
-            });
-        }
-    } catch (e) {
+    playSoundFile('/res/vk1.wav', () => {
         playWebAudioTone([660, 990], [0.08, 0.12], 'triangle');
-    }
+    });
 }
 
 /**
@@ -736,17 +856,9 @@ function playOutgoingSound() {
  */
 function playAlarmSound() {
     if (!state.soundEnabled) return;
-    try {
-        alarmAudio.currentTime = 0;
-        const playPromise = alarmAudio.play();
-        if (playPromise !== undefined) {
-            playPromise.catch(() => {
-                playWebAudioAlarm();
-            });
-        }
-    } catch (e) {
+    playSoundFile('/res/alarm.wav', () => {
         playWebAudioAlarm();
-    }
+    });
 }
 
 /**
@@ -754,9 +866,8 @@ function playAlarmSound() {
  */
 function playWebAudioTone(frequencies = [587.33, 880], durations = [0.1, 0.15], type = 'sine') {
     try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
+        const ctx = getSharedAudioContext();
+        if (!ctx) return;
         let now = ctx.currentTime;
 
         frequencies.forEach((freq, index) => {
@@ -849,9 +960,8 @@ function triggerWakeUpEffect(from, text, timestamp) {
  */
 function playWebAudioAlarm() {
     try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-            const ctx = new AudioCtx();
+        const ctx = getSharedAudioContext();
+        if (ctx) {
             const now = ctx.currentTime;
 
             [0, 0.15, 0.3, 0.45].forEach((offset) => {
@@ -946,9 +1056,21 @@ function updateAuthUI(statusMessage) {
     }
 
     const emailPreview = document.getElementById('user-email-preview');
+    const userOpenVKLink = document.getElementById('user-openvk-link');
     const statusIndicator = document.getElementById('user-status-indicator');
     const avatarImg = document.getElementById('user-avatar-img');
     const defaultSvg = document.getElementById('user-avatar-default');
+
+    const myOvkUrl = state.myEmail ? getContactOpenVKUrl(state.myEmail) : null;
+    if (userOpenVKLink) {
+        if (myOvkUrl) {
+            userOpenVKLink.href = myOvkUrl;
+            userOpenVKLink.textContent = 'Перейти к профилю';
+            userOpenVKLink.classList.remove('hidden');
+        } else {
+            userOpenVKLink.classList.add('hidden');
+        }
+    }
 
     if (emailPreview) {
         if (isAuth && state.myEmail) {
@@ -1116,20 +1238,18 @@ function applyAvatarWithFallbacks(imgElement, email, defaultSvgElement = null) {
         if (defaultSvgElement) defaultSvgElement.classList.add('hidden');
     }
 
+    const OPENVK_CAMERA_AVATAR = 'https://openvk.org/assets/packages/static/openvk/img/camera_200.png';
+
+    function getFallbackAvatarUri() {
+        return OPENVK_CAMERA_AVATAR;
+    }
+
     function getVkDogSvgUri() {
-        const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-            <rect width="100" height="100" fill="#adb8c5"/>
-            <path d="M 28 32 L 35 18 L 44 26 L 56 26 L 65 18 L 72 32 C 78 44 78 58 72 68 C 66 78 56 82 50 82 C 44 82 34 78 28 68 C 22 58 22 44 28 32 Z" fill="#ebf0f5"/>
-            <path d="M 37 42 L 43 48 M 43 42 L 37 48" stroke="#adb8c5" stroke-width="3.5" stroke-linecap="round"/>
-            <path d="M 57 42 L 63 48 M 63 42 L 57 48" stroke="#adb8c5" stroke-width="3.5" stroke-linecap="round"/>
-            <ellipse cx="50" cy="59" rx="4.5" ry="3.5" fill="#adb8c5"/>
-            <path d="M 50 62.5 L 50 66" stroke="#adb8c5" stroke-width="2.5" stroke-linecap="round"/>
-        </svg>`;
-        return 'data:image/svg+xml;utf8,' + encodeURIComponent(svgStr);
+        return OPENVK_CAMERA_AVATAR;
     }
 
     function getInitialSvgUri(str) {
-        return getVkDogSvgUri();
+        return OPENVK_CAMERA_AVATAR;
     }
 
     // 1. Check OpenVK avatar first
@@ -1273,6 +1393,9 @@ function handleDirectCompose(rawInput) {
     if (el.directTo) {
         el.directTo.value = '';
     }
+    if (el.directToChat) {
+        el.directToChat.value = '';
+    }
     renderContacts();
 }
 
@@ -1374,6 +1497,7 @@ function renderContacts() {
 
         const displayName = getContactDisplayName(email);
         const ovkProfile = getContactOpenVKProfile(email);
+        const ovkUrl = getContactOpenVKUrl(email);
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'contact-name';
@@ -1384,15 +1508,44 @@ function renderContacts() {
             nameSpan.title = email;
         }
 
+        nameGroup.appendChild(nameSpan);
+
+        if (ovkUrl) {
+            const ovkLink = document.createElement('a');
+            ovkLink.className = 'contact-openvk-link';
+            ovkLink.href = ovkUrl;
+            ovkLink.target = '_blank';
+            ovkLink.rel = 'noopener noreferrer';
+            ovkLink.textContent = 'Перейти к профилю';
+            ovkLink.title = `Открыть страницу ${displayName} в OpenVK (${ovkUrl})`;
+            ovkLink.onclick = (e) => {
+                e.stopPropagation();
+                try {
+                    window.open(ovkUrl, '_blank', 'noopener,noreferrer');
+                } catch (_) {}
+            };
+            nameGroup.appendChild(ovkLink);
+
+            avatarBadge.style.cursor = 'pointer';
+            avatarBadge.title = `Открыть страницу ${displayName} в OpenVK (${ovkUrl})`;
+            avatarBadge.onclick = (e) => {
+                e.stopPropagation();
+                try {
+                    window.open(ovkUrl, '_blank', 'noopener,noreferrer');
+                } catch (_) {}
+            };
+        }
+
         const dateSpan = document.createElement('span');
         dateSpan.className = 'contact-last-date';
         const lastAct = getLastActivity(email);
-        dateSpan.textContent = lastAct ? formatMessageDate(lastAct) : '';
-
-        nameGroup.appendChild(nameSpan);
         if (lastAct) {
-            nameGroup.appendChild(dateSpan);
+            dateSpan.textContent = formatMessageDate(lastAct);
+        } else {
+            dateSpan.textContent = 'Попробуйте написать первым';
         }
+
+        nameGroup.appendChild(dateSpan);
 
         left.appendChild(avatarBadge);
         left.appendChild(nameGroup);
@@ -1445,6 +1598,7 @@ function selectContact(rawEmail) {
         const cleanName = getContactDisplayName(email);
         el.currentChatTitle.textContent = `${cleanName} (${email})`;
     }
+    updateChatTopHeader(email);
     
     const activeChatAvatar = document.getElementById('active-chat-avatar');
     if (activeChatAvatar) {
@@ -1522,7 +1676,7 @@ function selectContact(rawEmail) {
 }
 
 /**
- * Format timestamp as classic VK short date (DD.MM.YY)
+ * Format timestamp as classic date with time (DD.MM.YY в HH:MM)
  */
 function formatMessageDate(ts) {
     let d;
@@ -1534,13 +1688,35 @@ function formatMessageDate(ts) {
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = String(d.getFullYear()).slice(-2);
-    return `${day}.${month}.${year}`;
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${day}.${month}.${year} в ${hours}:${minutes}`;
+}
+
+function updateChatTopHeader(email) {
+    const container = document.getElementById('mailru-chat-top-peer');
+    if (!container) return;
+
+    if (!email) {
+        container.innerHTML = '';
+        return;
+    }
+
+    const displayName = getContactDisplayName(email);
+    const ovkUrl = getContactOpenVKUrl(email);
+
+    if (ovkUrl) {
+        container.innerHTML = `<a href="${ovkUrl}" target="_blank" rel="noopener noreferrer" class="chat-top-peer-name" title="Открыть страницу ${displayName} в OpenVK (${ovkUrl})">${displayName}</a>`;
+    } else {
+        container.innerHTML = `<span class="chat-top-peer-name" title="${email}">${displayName}</span>`;
+    }
 }
 
 /**
  * Render chat messages matching classic VK dialog layout
  */
 function renderChatHistory() {
+    updateChatTopHeader(state.activeContact);
     if (!state.activeContact) {
         return;
     }
@@ -1765,6 +1941,37 @@ if (el.directContactForm) {
     });
 }
 
+if (el.searchPanelForm) {
+    el.searchPanelForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (el.searchPanelInput && el.searchPanelInput.value.trim()) {
+            handleDirectCompose(el.searchPanelInput.value);
+        }
+    });
+}
+
+if (el.btnSearchCompose) {
+    el.btnSearchCompose.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (el.searchPanelInput && el.searchPanelInput.value.trim()) {
+            handleDirectCompose(el.searchPanelInput.value);
+        }
+    });
+}
+
+if (el.btnSearchAdd) {
+    el.btnSearchAdd.addEventListener('click', () => {
+        const email = el.searchPanelInput ? el.searchPanelInput.value.trim() : '';
+        if (email) {
+            logToConsole(`Отправка запроса на добавление и авторизацию контакта: ${email}...`, 'info');
+            sendWsCommand('add_contact', { email, nickname: email });
+            selectContact(email);
+            if (el.searchPanelInput) el.searchPanelInput.value = '';
+            renderContacts();
+        }
+    });
+}
+
 if (el.btnAddContact) {
     el.btnAddContact.addEventListener('click', () => {
         const email = el.directTo.value.trim();
@@ -1808,8 +2015,13 @@ if (el.btnWakeupActive) {
 }
 
 if (el.btnSoundToggle) {
+    el.btnSoundToggle.textContent = state.soundEnabled ? 'Звук: Вкл' : 'Звук: Выкл';
     el.btnSoundToggle.addEventListener('click', () => {
+        unlockAudioEngine();
         state.soundEnabled = !state.soundEnabled;
+        try {
+            localStorage.setItem(SOUND_PREF_KEY, state.soundEnabled ? 'true' : 'false');
+        } catch (e) {}
         el.btnSoundToggle.textContent = state.soundEnabled ? 'Звук: Вкл' : 'Звук: Выкл';
         logToConsole(`Звуковые уведомления ${state.soundEnabled ? 'включены' : 'выключены'}`, 'info');
         if (state.soundEnabled) {
@@ -2096,7 +2308,7 @@ function initSettingsModal() {
         account: document.getElementById('settings-pane-account'),
         openvk:  document.getElementById('settings-pane-openvk'),
         theme:   document.getElementById('settings-pane-theme'),
-        pwa:     document.getElementById('settings-pane-pwa'),
+        about:   document.getElementById('settings-pane-about'),
     };
 
     modalTabs.forEach(btn => {
@@ -2155,6 +2367,12 @@ function initSettingsModal() {
 
     if (el.btnSettings) {
         el.btnSettings.addEventListener('click', () => {
+            openSettingsModal();
+        });
+    }
+
+    if (el.btnSettingsChat) {
+        el.btnSettingsChat.addEventListener('click', () => {
             openSettingsModal();
         });
     }
@@ -2318,6 +2536,7 @@ function getContactOpenVKUrl(rawEmail) {
  * Fetch OpenVK profile information for contacts from the server
  */
 async function resolveOpenVKContacts(emailsToFetch = []) {
+    showAjLoader();
     try {
         let url = '/api/openvk/contacts';
         let res;
@@ -2373,6 +2592,8 @@ async function resolveOpenVKContacts(emailsToFetch = []) {
         }
     } catch (err) {
         console.warn('[OpenVK] Error resolving contacts OpenVK profiles:', err);
+    } finally {
+        hideAjLoader();
     }
 }
 
@@ -2532,6 +2753,7 @@ function renderOpenVKUI() {
         linkedBox.classList.add('hidden');
         unlinkedBox.classList.remove('hidden');
     }
+    updateAuthUI();
 }
 
 function initOpenVKBridge() {
@@ -2638,7 +2860,10 @@ function initOpenVKBridge() {
     if (btnSubmitLogin) {
         btnSubmitLogin.addEventListener('click', async () => {
             const clientId = getOrCreateClientId();
-            const openvkUrl = (inputModalUrl && inputModalUrl.value.trim()) || 'https://openvk.su';
+            let openvkUrl = (inputModalUrl && inputModalUrl.value.trim()) || 'https://openvk.su';
+            if (openvkUrl && !/^https?:\/\//i.test(openvkUrl)) {
+                openvkUrl = 'https://' + openvkUrl;
+            }
             localStorage.setItem('openvk_instance_url', openvkUrl);
 
             if (modalError) modalError.classList.add('hidden');
@@ -2674,7 +2899,13 @@ function initOpenVKBridge() {
                         })
                     });
 
-                    const data = await res.json();
+                    let data = {};
+                    try {
+                        data = await res.json();
+                    } catch (_) {
+                        data = { success: false, error: 'Неверный ответ сервера' };
+                    }
+
                     if (res.ok && data.success) {
                         const fullName = data.full_name || (data.first_name ? `${data.first_name} ${data.last_name || ''}`.trim() : null);
                         openvkState = {
@@ -2690,8 +2921,11 @@ function initOpenVKBridge() {
                             localStorage.setItem('mrim_openvk_profile', JSON.stringify(openvkState));
                         } catch (_) {}
                         renderOpenVKUI();
+                        renderContacts();
+                        renderChatHistory();
                         closeModal();
                         logToConsole(`OpenVK успешно привязан: ID ${data.openvk_user_id} (${data.username || ''})`, 'info');
+                        resolveOpenVKContacts(Object.keys(state.contacts));
                     } else {
                         if (modalError) {
                             modalError.textContent = data.error || 'Не удалось авторизоваться в OpenVK';
@@ -2722,7 +2956,13 @@ function initOpenVKBridge() {
                         })
                     });
 
-                    const data = await res.json();
+                    let data = {};
+                    try {
+                        data = await res.json();
+                    } catch (_) {
+                        data = { success: false, error: 'Неверный ответ сервера' };
+                    }
+
                     if (res.ok && data.success) {
                         const fullName = data.full_name || (data.first_name ? `${data.first_name} ${data.last_name || ''}`.trim() : null);
                         openvkState = {
@@ -2885,7 +3125,7 @@ function initSmilePicker() {
         // Vehicles & Travel (from reference screenshot)
         "🚗", "🚚", "🚛", "🚜", "🚝", "🚋", "🚡", "🚠", 
         "🚣", "🚤", "🚧", "🚨", "🚪", "🚬", "🚴", "🏃", 
-        "🚹", "🚺", "🚻", "🚽", "🚿", "🛀", "🇩🇪", "🇪🇸", 
+        "🚹", "🚺", "🚻", "🚽", "🚿", "🛀", "🇩🇪", "������🇸", 
         "🇫🇷", "🇬🇧", "🇮🇹", "🇯🇵", "🇰🇷", "🇷🇺", "🇺🇸", "🇺🇦",
         // Smileys & People
         "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
@@ -2937,6 +3177,8 @@ function initSmilePicker() {
                 if (smileGrid.children.length === 0) renderSmileGrid();
             }
         }
+
+        requestAnimationFrame(positionSmilePicker);
     }
 
     if (tabSmiles) {
@@ -3104,6 +3346,52 @@ function initSmilePicker() {
         input.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
+    function positionSmilePicker() {
+        if (!popup || popup.classList.contains('hidden') || !btnSmiles) return;
+        const sendBox = el.sendForm || document.getElementById('send-form');
+        if (!sendBox) return;
+
+        const sendBoxRect = sendBox.getBoundingClientRect();
+        const btnRect = btnSmiles.getBoundingClientRect();
+
+        if (sendBoxRect.width === 0 || btnRect.width === 0) return;
+
+        // Center of the smile button relative to send form right edge
+        const btnCenterFromRight = sendBoxRect.right - (btnRect.left + btnRect.width / 2);
+        
+        // Popup width
+        const popupWidth = popup.offsetWidth || 260;
+        
+        // Preferred arrow position (offset from right edge of popup)
+        const preferredArrowRight = 24;
+
+        // Ideal popup right position so arrow tip (at preferredArrowRight) matches btnCenterFromRight
+        let popupRight = Math.round(btnCenterFromRight - preferredArrowRight);
+
+        // Ensure popup doesn't overflow the left edge of the send box
+        const maxPopupRight = Math.max(8, Math.round(sendBoxRect.width - popupWidth - 8));
+        
+        // Clamp popupRight to valid bounds [8, maxPopupRight]
+        popupRight = Math.max(8, Math.min(popupRight, maxPopupRight));
+
+        // Compute the exact arrow offset from right of popup so that:
+        // popupRight + arrowRight === btnCenterFromRight
+        let arrowRight = Math.round(btnCenterFromRight - popupRight);
+
+        // Keep arrow safely inside popup bounds (respecting 7px border-radius)
+        arrowRight = Math.max(14, Math.min(arrowRight, popupWidth - 14));
+
+        popup.style.setProperty('--popup-right', `${popupRight}px`);
+        popup.style.setProperty('--arrow-right', `${arrowRight}px`);
+        popup.style.right = `${popupRight}px`;
+        popup.style.left = 'auto';
+
+        const arrowEl = popup.querySelector('.smile-picker-arrow');
+        if (arrowEl) {
+            arrowEl.style.right = `${arrowRight}px`;
+        }
+    }
+
     function openSmilePicker() {
         if (input && input.disabled) return;
         if (activeTab === 'smiles' && smileGrid.children.length === 0) {
@@ -3112,6 +3400,8 @@ function initSmilePicker() {
             renderKaomojiGrid();
         }
         popup.classList.remove('hidden');
+        positionSmilePicker();
+        requestAnimationFrame(positionSmilePicker);
     }
 
     function closeSmilePicker() {
@@ -3131,6 +3421,20 @@ function initSmilePicker() {
     }
 
     btnSmiles.addEventListener('click', toggleSmilePicker);
+
+    // Reposition picker on window resize, scroll, or container size changes
+    window.addEventListener('resize', positionSmilePicker);
+    window.addEventListener('orientationchange', positionSmilePicker);
+
+    if (window.ResizeObserver) {
+        const ro = new ResizeObserver(() => {
+            if (!popup.classList.contains('hidden')) {
+                positionSmilePicker();
+            }
+        });
+        if (el.sendForm) ro.observe(el.sendForm);
+        if (btnSmiles) ro.observe(btnSmiles);
+    }
 
     if (btnClose) {
         btnClose.addEventListener('click', (e) => {
@@ -3307,6 +3611,11 @@ function initMobileNavigation() {
             }
         });
     }
+    if (el.btnChatDialogs) {
+        el.btnChatDialogs.addEventListener('click', () => {
+            switchMobileTab('contacts');
+        });
+    }
     if (el.btnSettingsChat) {
         el.btnSettingsChat.addEventListener('click', () => {
             openSettingsModal();
@@ -3352,6 +3661,9 @@ function switchMobileTab(tab) {
         workspace.classList.add('mobile-view-contacts');
         if (btnContacts) btnContacts.classList.add('active');
         if (btnChat) btnChat.classList.remove('active');
+
+        // Show loading indicator briefly when opening dialogs list
+        showAjLoader(250);
 
         // When in dialogs list, hide the "Просмотр диалогов" tab completely
         if (el.tabBtnDialogsList) el.tabBtnDialogsList.classList.add('active');

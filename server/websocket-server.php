@@ -269,7 +269,7 @@ class MRIMWebServer
 
         // OpenVK API Endpoint Router
         if (str_starts_with($path, '/api/openvk/')) {
-            $endpoint = substr($path, strlen('/api/openvk/'));
+            $endpoint = rtrim(substr($path, strlen('/api/openvk/')), '/');
             $queryString = $parsedUrl['query'] ?? '';
             $this->handleOpenVKApiRequest($id, $httpMethod, $endpoint, $queryString, $request);
             return;
@@ -394,8 +394,47 @@ class MRIMWebServer
             case 'status':
                 parse_str($queryString, $queryParams);
                 $clientId = (string) ($queryParams['client_id'] ?? '');
+                $email = strtolower(trim((string) ($queryParams['email'] ?? ($queryParams['mrim_email'] ?? ''))));
+
                 $result = $this->openvkBridge->getStatus($clientId);
+                if ((!$result['success'] || !$result['linked']) && $email) {
+                    $emailResult = $this->openvkBridge->getStatus($email);
+                    if ($emailResult['success'] && $emailResult['linked']) {
+                        $result = $emailResult;
+                        if ($clientId && $this->openvkBridge->getStorage()->isValidClientId($clientId) && !empty($result['openvk_user_id'])) {
+                            $this->openvkBridge->getStorage()->set($clientId, (int) $result['openvk_user_id']);
+                        }
+                    }
+                }
                 if (!$result['success'] && isset($result['error'])) {
+                    $statusCode = 400;
+                }
+                break;
+
+            case 'acquire':
+                if ($method !== 'POST') {
+                    $statusCode = 405;
+                    $result = ['success' => false, 'error' => 'Method Not Allowed. Use POST.'];
+                    break;
+                }
+
+                $bodyPos = strpos($rawRequest, "\r\n\r\n");
+                $body = $bodyPos !== false ? substr($rawRequest, $bodyPos + 4) : '';
+                $json = json_decode($body, true);
+                if (!is_array($json)) {
+                    $statusCode = 400;
+                    $result = ['success' => false, 'error' => 'Invalid JSON body'];
+                    break;
+                }
+
+                $clientId = (string) ($json['client_id'] ?? '');
+                $mrimEmail = isset($json['mrim_email']) ? (string) $json['mrim_email'] : (isset($json['email']) ? (string) $json['email'] : null);
+                $username = (string) ($json['username'] ?? ($json['login'] ?? ''));
+                $password = (string) ($json['password'] ?? '');
+                $openvkUrl = isset($json['openvk_url']) ? (string) $json['openvk_url'] : null;
+
+                $result = $this->openvkBridge->acquireAndLink($clientId, $username, $password, $openvkUrl, $mrimEmail);
+                if (!$result['success']) {
                     $statusCode = 400;
                 }
                 break;
@@ -418,10 +457,11 @@ class MRIMWebServer
                 }
 
                 $clientId = (string) ($json['client_id'] ?? '');
+                $mrimEmail = isset($json['mrim_email']) ? (string) $json['mrim_email'] : (isset($json['email']) ? (string) $json['email'] : null);
                 $token = (string) ($json['token'] ?? '');
                 $openvkUrl = isset($json['openvk_url']) ? (string) $json['openvk_url'] : null;
 
-                $result = $this->openvkBridge->linkWithToken($clientId, $token, $openvkUrl);
+                $result = $this->openvkBridge->linkWithToken($clientId, $token, $openvkUrl, $mrimEmail);
                 if (!$result['success']) {
                     $statusCode = 400;
                 }
@@ -444,7 +484,73 @@ class MRIMWebServer
                 }
 
                 $clientId = (string) ($json['client_id'] ?? '');
+                $mrimEmail = isset($json['mrim_email']) ? (string) $json['mrim_email'] : (isset($json['email']) ? (string) $json['email'] : null);
+
                 $result = $this->openvkBridge->unlink($clientId);
+                if ($mrimEmail && $this->openvkBridge->getStorage()->isValidClientId($mrimEmail)) {
+                    $this->openvkBridge->unlink($mrimEmail);
+                }
+                break;
+
+            case 'contacts':
+                $emails = [];
+                if ($method === 'POST') {
+                    $bodyPos = strpos($rawRequest, "\r\n\r\n");
+                    $body = $bodyPos !== false ? substr($rawRequest, $bodyPos + 4) : '';
+                    $json = json_decode($body, true);
+                    if (is_array($json) && !empty($json['emails']) && is_array($json['emails'])) {
+                        $emails = $json['emails'];
+                    }
+                } else {
+                    parse_str($queryString, $queryParams);
+                    if (!empty($queryParams['emails'])) {
+                        $emails = is_array($queryParams['emails']) ? $queryParams['emails'] : explode(',', (string) $queryParams['emails']);
+                    }
+                }
+
+                $resolved = [];
+                $allStorage = $this->openvkBridge->getStorage()->getAll();
+
+                if (empty($emails)) {
+                    foreach ($allStorage as $key => $uid) {
+                        if (str_contains($key, '@')) {
+                            $profile = $this->openvkBridge->fetchUserProfile((int) $uid);
+                            if ($profile) {
+                                $resolved[$key] = [
+                                    'openvk_user_id' => $uid,
+                                    'username'       => $profile['username'] ?? ('id' . $uid),
+                                    'full_name'      => $profile['full_name'] ?? null,
+                                    'first_name'     => $profile['first_name'] ?? null,
+                                    'last_name'      => $profile['last_name'] ?? null,
+                                    'avatar'         => $profile['avatar'] ?? null,
+                                ];
+                            }
+                        }
+                    }
+                } else {
+                    foreach ($emails as $email) {
+                        $cleanE = strtolower(trim((string) $email));
+                        if (isset($allStorage[$cleanE])) {
+                            $uid = (int) $allStorage[$cleanE];
+                            $profile = $this->openvkBridge->fetchUserProfile($uid);
+                            if ($profile) {
+                                $resolved[$cleanE] = [
+                                    'openvk_user_id' => $uid,
+                                    'username'       => $profile['username'] ?? ('id' . $uid),
+                                    'full_name'      => $profile['full_name'] ?? null,
+                                    'first_name'     => $profile['first_name'] ?? null,
+                                    'last_name'      => $profile['last_name'] ?? null,
+                                    'avatar'         => $profile['avatar'] ?? null,
+                                ];
+                            }
+                        }
+                    }
+                }
+
+                $result = [
+                    'success'  => true,
+                    'contacts' => $resolved,
+                ];
                 break;
 
             default:

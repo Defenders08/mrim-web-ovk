@@ -91,15 +91,17 @@ class OpenVKBridge
     /**
      * Acquire access token using login and password (from OVK2TG) and link client_id
      */
-    public function acquireAndLink(string $clientId, string $username, string $password, ?string $openvkBaseUrl = null): array
+    public function acquireAndLink(string $clientId, string $username, string $password, ?string $openvkBaseUrl = null, ?string $mrimEmail = null): array
     {
         $cleanId = trim($clientId);
-        if (!$this->storage->isValidClientId($cleanId)) {
+        $cleanEmail = $mrimEmail ? strtolower(trim($mrimEmail)) : '';
+
+        if (!$this->storage->isValidClientId($cleanId) && (!$cleanEmail || !$this->storage->isValidClientId($cleanEmail))) {
             $password = null;
             unset($password);
             return [
                 'success' => false,
-                'error'   => 'Invalid client_id format',
+                'error'   => 'Invalid client_id or email format',
                 'linked'  => false,
             ];
         }
@@ -115,12 +117,12 @@ class OpenVKBridge
             ];
         }
 
-        $baseUrl = rtrim($openvkBaseUrl ?: $this->defaultOpenVKUrl, '/');
-        if (!filter_var($baseUrl, FILTER_VALIDATE_URL) || (!str_starts_with($baseUrl, 'http://') && !str_starts_with($baseUrl, 'https://'))) {
-            $baseUrl = $this->defaultOpenVKUrl;
+        $rawUrl = trim($openvkBaseUrl ?: $this->defaultOpenVKUrl);
+        if (!preg_match('~^https?://~i', $rawUrl)) {
+            $rawUrl = 'https://' . $rawUrl;
         }
 
-        $cleanBase = preg_replace('~\/(api|method)\/?$~i', '', $baseUrl);
+        $cleanBase = preg_replace('~\/(api|method)\/?$~i', '', rtrim($rawUrl, '/'));
         if (empty($cleanBase)) {
             $cleanBase = 'https://openvk.su';
         }
@@ -128,23 +130,24 @@ class OpenVKBridge
         $encodedU = urlencode($cleanUsername);
         $encodedP = urlencode($password);
 
-        $endpoints = [
-            $cleanBase . '/token?grant_type=password&username=' . $encodedU . '&password=' . $encodedP,
-            $cleanBase . '/token?grant_type=password',
-            $cleanBase . '/token',
-            $cleanBase . '/method/token?grant_type=password&username=' . $encodedU . '&password=' . $encodedP,
-        ];
-
+        $baseCandidates = [$cleanBase];
         if (strpos($cleanBase, 'openvk.su') !== false) {
-            $orgBase = str_replace('openvk.su', 'openvk.org', $cleanBase);
-            $endpoints[] = $orgBase . '/token?grant_type=password&username=' . $encodedU . '&password=' . $encodedP;
+            $baseCandidates[] = str_replace('openvk.su', 'openvk.org', $cleanBase);
+        } elseif (strpos($cleanBase, 'openvk.org') !== false) {
+            $baseCandidates[] = str_replace('openvk.org', 'openvk.su', $cleanBase);
         }
 
-        $postData = [
-            'grant_type' => 'password',
-            'username'   => $cleanUsername,
-            'password'   => $password,
-        ];
+        $endpoints = [];
+        foreach ($baseCandidates as $b) {
+            $endpoints[] = ['url' => $b . '/token?grant_type=password&username=' . $encodedU . '&password=' . $encodedP, 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password]];
+            $endpoints[] = ['url' => $b . '/token?grant_type=password', 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password]];
+            $endpoints[] = ['url' => $b . '/token', 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password]];
+            $endpoints[] = ['url' => $b . '/token', 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password, 'client_id' => '1']];
+            $endpoints[] = ['url' => $b . '/token', 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password, 'client_id' => '2274003', 'client_secret' => 'hHbZxrka2uZ6jB1inYsH']];
+            $endpoints[] = ['url' => $b . '/token', 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password, 'client_id' => '2685278', 'client_secret' => 'lxhD8ODtqqbhNpzRkiRH']];
+            $endpoints[] = ['url' => $b . '/oauth/token', 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password]];
+            $endpoints[] = ['url' => $b . '/method/token?grant_type=password&username=' . $encodedU . '&password=' . $encodedP, 'post' => ['grant_type' => 'password', 'username' => $cleanUsername, 'password' => $password]];
+        }
 
         $password = null;
         unset($password);
@@ -152,7 +155,10 @@ class OpenVKBridge
         $lastError = 'Не удалось связаться с сервером OpenVK или неверные имя пользователя / пароль.';
         $responseData = null;
 
-        foreach ($endpoints as $endpointUrl) {
+        foreach ($endpoints as $reqItem) {
+            $endpointUrl = $reqItem['url'];
+            $postData = $reqItem['post'];
+
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $endpointUrl);
             curl_setopt($ch, CURLOPT_POST, true);
@@ -160,7 +166,7 @@ class OpenVKBridge
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
             curl_setopt($ch, CURLOPT_POSTREDIR, 7);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 12);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
             curl_setopt($ch, CURLOPT_USERAGENT, 'MRIMWebClient-OpenVKBridge/1.0');
@@ -170,7 +176,7 @@ class OpenVKBridge
             curl_close($ch);
 
             if ($curlErr || empty($rawResponse)) {
-                if ($curlErr) $lastError = 'Ошибка cURL: ' . $curlErr;
+                if ($curlErr) $lastError = 'Ошибка сети: ' . $curlErr;
                 continue;
             }
 
@@ -214,7 +220,7 @@ class OpenVKBridge
             ];
         }
 
-        return $this->linkWithToken($cleanId, $responseData['access_token'], $baseUrl);
+        return $this->linkWithToken($cleanId, $responseData['access_token'], $cleanBase, $cleanEmail);
     }
 
     /**
@@ -223,15 +229,18 @@ class OpenVKBridge
      * @param string $clientId UUID of MRIM Web Client
      * @param string $token Access token issued by OpenVK
      * @param string|null $openvkBaseUrl Base URL of OpenVK instance (defaults to https://openvk.su)
+     * @param string|null $mrimEmail Optional MRIM email to link simultaneously
      * @return array Result of verification and linking
      */
-    public function linkWithToken(string $clientId, string $token, ?string $openvkBaseUrl = null): array
+    public function linkWithToken(string $clientId, string $token, ?string $openvkBaseUrl = null, ?string $mrimEmail = null): array
     {
         $cleanId = trim($clientId);
-        if (!$this->storage->isValidClientId($cleanId)) {
+        $cleanEmail = $mrimEmail ? strtolower(trim($mrimEmail)) : '';
+
+        if (!$this->storage->isValidClientId($cleanId) && (!$cleanEmail || !$this->storage->isValidClientId($cleanEmail))) {
             return [
                 'success' => false,
-                'error'   => 'Invalid client_id format',
+                'error'   => 'Invalid client_id or email format',
                 'linked'  => false,
             ];
         }
@@ -245,11 +254,11 @@ class OpenVKBridge
             ];
         }
 
-        $baseUrl = rtrim($openvkBaseUrl ?: $this->defaultOpenVKUrl, '/');
-        // Validate URL
-        if (!filter_var($baseUrl, FILTER_VALIDATE_URL) || (!str_starts_with($baseUrl, 'http://') && !str_starts_with($baseUrl, 'https://'))) {
-            $baseUrl = $this->defaultOpenVKUrl;
+        $rawUrl = trim($openvkBaseUrl ?: $this->defaultOpenVKUrl);
+        if (!preg_match('~^https?://~i', $rawUrl)) {
+            $rawUrl = 'https://' . $rawUrl;
         }
+        $baseUrl = rtrim($rawUrl, '/');
 
         // Call OpenVK API to verify token and fetch genuine user identity
         $verification = $this->verifyTokenWithOpenVK($baseUrl, $cleanToken);
@@ -271,23 +280,27 @@ class OpenVKBridge
         }
 
         // Save authenticated link to persistent JSON storage
-        $saved = $this->storage->set($cleanId, $userId);
-        if (!$saved) {
-            return [
-                'success' => false,
-                'error'   => 'Failed to write link to storage',
-                'linked'  => false,
-            ];
+        if ($this->storage->isValidClientId($cleanId)) {
+            $this->storage->set($cleanId, $userId);
         }
+        if ($cleanEmail && $this->storage->isValidClientId($cleanEmail)) {
+            $this->storage->set($cleanEmail, $userId);
+        }
+
+        $profile = $this->fetchUserProfile($userId, $baseUrl);
 
         return [
             'success'        => true,
             'linked'         => true,
             'openvk_user_id' => $userId,
-            'username'       => $verification['username'] ?? ('id' . $userId),
-            'first_name'     => $verification['first_name'] ?? null,
-            'last_name'      => $verification['last_name'] ?? null,
-            'screen_name'    => $verification['screen_name'] ?? null,
+            'username'       => $profile['username'] ?? ($verification['username'] ?? ('id' . $userId)),
+            'first_name'     => $profile['first_name'] ?? ($verification['first_name'] ?? null),
+            'last_name'      => $profile['last_name'] ?? ($verification['last_name'] ?? null),
+            'full_name'      => $profile['full_name'] ?? ($verification['first_name'] ? trim($verification['first_name'] . ' ' . ($verification['last_name'] ?? '')) : ('id' . $userId)),
+            'screen_name'    => $profile['screen_name'] ?? ($verification['screen_name'] ?? null),
+            'avatar'         => $profile['avatar'] ?? null,
+            'photo_100'      => $profile['photo_100'] ?? null,
+            'photo_200'      => $profile['photo_200'] ?? null,
             'openvk_url'     => $baseUrl,
         ];
     }

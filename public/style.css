@@ -51,12 +51,13 @@ input, button, select, textarea {
     margin: 0 !important;
     padding: 0 !important;
     background-color: #ffffff;
-    border: none !important;
+    border: 1px solid #d4d9de !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
+    box-sizing: border-box !important;
 }
 
 /* Top Title Bar (Hidden per user request) */
@@ -433,18 +434,21 @@ input, button, select, textarea {
 .contact-item {
     padding: 6px 10px;
     border-bottom: 1px solid #f0f3f6;
-    cursor: pointer;
+    cursor: default;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    transition: background-color 0.15s ease;
 }
 
-.contact-item:hover {
-    background-color: #f0f5fa;
+.contact-avatar-badge,
+.contact-name-group,
+.contact-name,
+.contact-last-date,
+.contact-subtext {
+    cursor: pointer;
 }
 
-.contact-item:hover .contact-name {
+.contact-name:hover {
     text-decoration: underline;
     color: #1a3e5e;
 }
@@ -478,6 +482,41 @@ input, button, select, textarea {
     overflow: hidden;
     min-width: 0;
     gap: 2px;
+}
+
+.contact-openvk-link {
+    font-size: 11px;
+    color: #2b587a;
+    text-decoration: none;
+    font-family: tahoma, verdana, arial, sans-serif;
+    line-height: 1.19;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-block;
+    cursor: pointer;
+}
+
+.contact-openvk-link:hover {
+    text-decoration: underline;
+    color: #1e3d55;
+}
+
+.vk-profile-ovk-link {
+    font-size: 11px;
+    color: #2b587a;
+    text-decoration: none;
+    font-family: tahoma, verdana, arial, sans-serif;
+    line-height: 1.2;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    display: inline-block;
+    cursor: pointer;
+}
+
+.vk-profile-ovk-link:hover {
+    text-decoration: underline;
+    color: #1e3d55;
 }
 
 .contact-last-date {
@@ -691,11 +730,23 @@ input, button, select, textarea {
     -webkit-overflow-scrolling: touch;
     border: none;
     background-color: #ffffff;
-    padding: 16px 20px 24px 20px;
+    padding: 14px 64px 20px 64px;
     margin: 0;
     display: flex;
     flex-direction: column;
     gap: 18px;
+}
+
+@media (max-width: 960px) {
+    .chat-history {
+        padding: 14px 0px 20px 64px;
+    }
+}
+
+@media (max-width: 600px) {
+    .chat-history {
+        padding: 12px 14px 16px 14px;
+    }
 }
 
 .chat-welcome {
@@ -727,7 +778,7 @@ input, button, select, textarea {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    max-width: calc(100% - 70px);
+    max-width: calc(100% - 125px);
     min-width: 0;
 }
 
@@ -824,8 +875,8 @@ div.msg-author:not(.ovk-link) {
     flex-direction: column;
     gap: 6px;
     padding: 8px 12px;
-    background-color: #ffffff;
-    border-top: 1px solid #d0d8e0;
+    background-color: #eceff2;
+    border-top: 1px solid #d4d9de;
     flex-shrink: 0;
 }
 
@@ -833,9 +884,9 @@ div.msg-author:not(.ovk-link) {
 .smile-picker-popup {
     position: absolute;
     bottom: calc(100% + 8px);
-    right: 68px !important;
-    left: auto !important;
-    width: 260px !important;
+    right: var(--popup-right, 68px);
+    left: var(--popup-left, auto);
+    width: 260px;
     max-width: calc(100% - 16px);
     background-color: rgba(30, 34, 40, 0.86) !important;
     backdrop-filter: blur(14px) saturate(160%);
@@ -861,18 +912,22 @@ div.msg-author:not(.ovk-link) {
     }
 }
 
-/* Downward arrow pointing to the smile trigger */
-.smile-picker-popup::after {
-    content: '';
+/* Downward arrow pointing directly to the smile trigger */
+.smile-picker-arrow {
     position: absolute;
     bottom: -6px;
-    right: 18px;
+    right: var(--arrow-right, 24px);
     width: 0;
     height: 0;
     border-left: 6px solid transparent;
     border-right: 6px solid transparent;
     border-top: 6px solid rgba(30, 34, 40, 0.86);
     pointer-events: none;
+    transform: translateX(50%);
+}
+
+.smile-picker-popup::after {
+    display: none !important;
 }
 
 .smile-picker-popup.hidden {
@@ -1581,16 +1636,6 @@ div.msg-author:not(.ovk-link) {
     height: 26px;
 }
 
-.vk-avatar-container .user-status-indicator {
-    position: absolute;
-    bottom: -1px;
-    right: -1px;
-    width: 9px;
-    height: 9px;
-    border: 1.5px solid #ffffff;
-    border-radius: 50%;
-}
-
 .vk-profile-info {
     display: flex;
     flex-direction: column;
@@ -1782,6 +1827,109 @@ div.msg-author:not(.ovk-link) {
     font-size: 11px;
     color: #556677;
     font-family: Tahoma, Arial, sans-serif;
+}
+
+/* VK About Pane Styles */
+.vk-about-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-family: Tahoma, Verdana, Arial, sans-serif;
+}
+
+.vk-about-header-card {
+    background: #f7f9fb;
+    border: 1px solid #dce4eb;
+    padding: 10px 12px;
+    border-radius: 2px;
+}
+
+.vk-about-app-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #2a5885;
+    margin-bottom: 3px;
+}
+
+.vk-about-app-desc {
+    font-size: 11.5px;
+    color: #555555;
+    line-height: 1.4;
+}
+
+.vk-about-section {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    padding: 10px 12px;
+    border-radius: 2px;
+}
+
+.vk-about-section-title {
+    font-size: 11.5px;
+    font-weight: bold;
+    color: #2a5885;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #edf2f7;
+    padding-bottom: 4px;
+}
+
+.vk-about-fork-info {
+    font-size: 11.5px;
+    color: #444444;
+    margin-bottom: 8px;
+    line-height: 1.35;
+}
+
+.vk-about-links-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vk-about-link-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    background: #f7f9fb;
+    border: 1px solid #e7ecf1;
+    border-radius: 2px;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.vk-about-link-item:hover {
+    background-color: #eef4f9;
+    border-color: #c5d8e8;
+}
+
+.vk-about-link-icon {
+    font-size: 14px;
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.vk-about-link-label {
+    font-size: 11px;
+    color: #667788;
+    min-width: 75px;
+    flex-shrink: 0;
+}
+
+.vk-about-link-value {
+    font-size: 11.5px;
+    color: #2a5885;
+    font-weight: normal;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vk-about-link-item:hover .vk-about-link-value {
+    text-decoration: underline;
+    color: #1a3e5e;
 }
 
 @media (max-width: 480px) {
@@ -2011,9 +2159,9 @@ div.msg-author:not(.ovk-link) {
     }
 
     .smile-picker-popup {
-        right: 12px !important;
-        left: auto !important;
-        width: 260px !important;
+        right: var(--popup-right, 12px);
+        left: var(--popup-left, auto);
+        width: 260px;
         max-width: calc(100vw - 24px);
         bottom: calc(100% + 6px);
         max-height: 48vh;
@@ -2241,10 +2389,10 @@ div.msg-author:not(.ovk-link) {
 .mailru-compose-bar {
     display: flex;
     align-items: center;
-    padding: 6px 10px;
+    padding: 6px 14px;
     background-color: #eceff2;
     border-bottom: 1px solid #d4d9de;
-    gap: 8px;
+    gap: 6px;
     box-sizing: border-box;
     margin: 0;
     width: 100%;
@@ -2252,6 +2400,7 @@ div.msg-author:not(.ovk-link) {
 
 .mailru-compose-input {
     flex: 1;
+    min-width: 0;
     height: 23px;
     background-color: #ffffff;
     border: 1px solid #c0cad5;
@@ -2279,7 +2428,7 @@ div.msg-author:not(.ovk-link) {
     color: #ffffff;
     border: 1px solid #204664;
     border-radius: 2px;
-    padding: 0 12px;
+    padding: 0 10px;
     font-size: 11px;
     font-weight: normal;
     cursor: pointer;
@@ -2290,6 +2439,8 @@ div.msg-author:not(.ovk-link) {
     font-family: tahoma, verdana, arial, sans-serif;
     line-height: 1.19;
     box-sizing: border-box;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .mailru-compose-btn:hover {
@@ -2300,17 +2451,88 @@ div.msg-author:not(.ovk-link) {
     background-color: #1e4564;
 }
 
+.mailru-compose-btn-settings {
+    background-color: #2b587a;
+    padding: 0 8px;
+}
+
+.mailru-compose-btn-dialogs {
+    background: transparent;
+    border: none;
+    color: #2b587a;
+    font-size: 11px;
+    font-family: tahoma, verdana, arial, sans-serif;
+    line-height: 1.19;
+    padding: 0 4px;
+    margin: 0;
+    border-radius: 0;
+    cursor: pointer;
+    text-decoration: none;
+    outline: none;
+    display: inline-flex;
+    align-items: center;
+    user-select: none;
+    transition: color 0.1s ease;
+}
+
+.mailru-compose-btn-dialogs:hover {
+    background: transparent;
+    color: #1a3e5e;
+    text-decoration: underline;
+}
+
+.mailru-compose-btn-dialogs:active {
+    background: transparent;
+    color: #0e2a42;
+}
+
+.mailru-chat-top-spacer {
+    flex: 1;
+}
+
+.mailru-chat-top-peer {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    padding: 0 8px;
+}
+
+.chat-top-peer-name {
+    font-size: 11px;
+    font-family: tahoma, verdana, arial, sans-serif;
+    color: #2b587a;
+    font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-decoration: none;
+    display: inline-block;
+    max-width: 100%;
+}
+
+a.chat-top-peer-name {
+    cursor: pointer;
+}
+
+a.chat-top-peer-name:hover {
+    text-decoration: underline;
+    color: #1e4564;
+}
+
 /* ========================================================= */
 /* MAIL.RU CHAT SEND FORM WITH SIDE AVATARS (REFERENCE MATCH)*/
 /* ========================================================= */
 
 .mailru-chat-send-box {
-    padding: 12px 14px 10px 14px !important;
-    background-color: #edf1f5 !important;
-    border-top: 1px solid #d4dde6 !important;
+    padding: 8px 14px 8px 14px !important;
+    background-color: #eceff2 !important;
+    border-top: 1px solid #d4d9de !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 8px !important;
+    gap: 6px !important;
     position: relative;
     box-sizing: border-box;
 }
@@ -2347,7 +2569,7 @@ div.msg-author:not(.ovk-link) {
     object-fit: cover;
     background-color: #ffffff;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-    border: 1px solid #c8d3de;
+    border: 1px solid #d4d9de;
 }
 
 .mailru-peer-status-text {
@@ -2364,10 +2586,10 @@ div.msg-author:not(.ovk-link) {
     display: flex;
     align-items: center;
     background: #ffffff;
-    border: 1px solid #b8c7d6;
+    border: 1px solid #d4d9de;
     border-radius: 2px;
-    padding: 2px 6px 2px 10px;
-    min-height: 48px;
+    padding: 2px 8px;
+    min-height: 40px;
     box-sizing: border-box;
     position: relative;
     transition: border-color 0.15s;
@@ -2377,25 +2599,38 @@ div.msg-author:not(.ovk-link) {
     border-color: #2b5d84;
 }
 
+.mailru-message-input,
+.mailru-message-input *,
+#message-input,
+#message-input *,
+.message-input,
+.message-input * {
+    font-size: 11px !important;
+    font-family: tahoma, verdana, arial, sans-serif !important;
+    line-height: 1.35 !important;
+    color: #222222;
+}
+
 .mailru-message-input {
     flex: 1;
-    min-height: 38px;
+    min-height: 32px;
     max-height: 90px;
     border: none !important;
     background: transparent !important;
-    padding: 6px 4px 6px 0 !important;
-    font-size: 13px;
-    font-family: Tahoma, Arial, sans-serif;
-    color: #222222;
+    padding: 4px 2px 4px 0 !important;
     outline: none !important;
     overflow-y: auto;
     white-space: pre-wrap;
     word-break: break-word;
 }
 
-.mailru-message-input:empty::before {
+.mailru-message-input:empty::before,
+#message-input:empty::before {
     content: attr(placeholder);
     color: #8c9ba9;
+    font-family: tahoma, verdana, arial, sans-serif !important;
+    font-size: 11px !important;
+    line-height: inherit;
     pointer-events: none;
     display: block;
 }
@@ -2445,38 +2680,51 @@ div.msg-author:not(.ovk-link) {
 }
 
 .mailru-btn-send {
-    height: 28px;
-    background-color: #2b5d84;
-    color: #ffffff;
-    border: 1px solid #204664;
-    border-radius: 2px;
-    padding: 0 16px;
-    font-size: 13px;
-    font-family: Tahoma, Arial, sans-serif;
-    cursor: pointer;
-    font-weight: normal;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: background-color 0.15s;
+    background-color: #5f7e9d !important;
+    border: 1px solid #4a6787 !important;
+    color: #ffffff !important;
+    font-family: tahoma, verdana, arial, sans-serif !important;
+    font-size: 11px !important;
+    font-weight: normal !important;
+    padding: 4px 16px !important;
+    border-radius: 2px !important;
+    cursor: pointer !important;
+    text-align: center !important;
+    text-decoration: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1.19 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+    outline: none !important;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    margin-left: auto;
+    transition: background-color 0.15s, border-color 0.15s;
 }
 
 .mailru-btn-send:hover:not(:disabled) {
-    background-color: #356e9c;
+    background-color: #527094 !important;
+    border-color: #3f5c7c !important;
+}
+
+.mailru-btn-send:active:not(:disabled) {
+    background-color: #466282 !important;
+    border-color: #385370 !important;
 }
 
 .mailru-btn-send:disabled {
-    background-color: #b0beca;
-    border-color: #9cb0be;
-    cursor: not-allowed;
+    background-color: #9bb1c6 !important;
+    border-color: #8fa5ba !important;
+    cursor: not-allowed !important;
+    opacity: 0.7 !important;
+    box-shadow: none !important;
 }
 
 .mailru-bottom-extra-links {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-left: auto;
 }
 
 .mailru-link-attach {
@@ -2495,40 +2743,58 @@ div.msg-author:not(.ovk-link) {
     color: #1a3e5e;
 }
 
-.mailru-btn-wakeup {
-    background: #fdf6e2;
-    border: 1px solid #e0c885;
-    color: #855b00;
-    font-size: 11px;
-    padding: 2px 6px;
-    border-radius: 2px;
-    cursor: pointer;
-}
-
-.mailru-btn-wakeup:hover:not(:disabled) {
-    background: #fdf0cc;
-}
-
-.mailru-btn-wakeup:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
+.mailru-btn-wakeup,
 .mailru-sound-btn {
     background: transparent;
-    border: 1px solid #c2cdd7;
-    color: #556677;
+    border: none;
+    color: #2b587a;
     font-size: 11px;
-    padding: 2px 6px;
-    border-radius: 2px;
+    font-family: tahoma, verdana, arial, sans-serif;
+    line-height: 1.19;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
     cursor: pointer;
+    text-decoration: none;
+    outline: none;
+    display: inline-flex;
+    align-items: center;
+    user-select: none;
+    transition: color 0.1s ease;
 }
 
-.mailru-sound-btn:hover {
-    background: #e2e8f0;
+.mailru-btn-wakeup:hover:not(:disabled),
+.mailru-sound-btn:hover:not(:disabled) {
+    background: transparent;
+    color: #1a3e5e;
+    text-decoration: underline;
+}
+
+.mailru-btn-wakeup:active:not(:disabled),
+.mailru-sound-btn:active:not(:disabled) {
+    color: #0e2a42;
+}
+
+.mailru-btn-wakeup:disabled,
+.mailru-sound-btn:disabled {
+    background: transparent;
+    color: #8c9ba9;
+    opacity: 0.6;
+    cursor: not-allowed;
+    text-decoration: none;
+}
+
+@media (max-width: 960px) {
+    .chat-history {
+        padding: 14px 0px 20px 64px;
+    }
 }
 
 @media (max-width: 640px) {
+    .chat-history {
+        padding: 12px 0px 18px 24px;
+    }
+
     .mailru-chat-send-box {
         padding: 8px 8px 6px 8px !important;
     }
@@ -2782,6 +3048,38 @@ div.msg-author:not(.ovk-link) {
     font-size: 11px;
     border-radius: 0;
     font-family: Tahoma, Arial, sans-serif;
+}
+
+#ajloader {
+    display: none;
+    position: fixed;
+    top: -10%;
+    background: rgba(0, 0, 0, 0.8);
+    box-shadow: 0px 0px 2px 0px black;
+    padding: 0;
+    width: 91px;
+    height: 37px;
+    line-height: 37px;
+    text-align: center;
+    border-radius: 2px;
+    margin: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5555;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+}
+
+#ajloader[style*="display: block"] {
+    display: flex !important;
+}
+
+#ajloader img {
+    vertical-align: middle;
+    display: block;
+    margin: 0 auto;
 }
 
 
